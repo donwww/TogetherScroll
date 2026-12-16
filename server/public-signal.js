@@ -92,7 +92,7 @@ function cloud(opts,Socket=WebSocket) {
         try {
           const sdp=await initiateCloud(request,proof(self,request));
           if(!current()) return;
-          const metadata={protocol:'yqs-v1',proof:mac('guest',self,request,sdp)};
+          const metadata={protocol:'yqs-v1',proof:mac('guest',self,request,sdp),retry:!!opts.attempt};
           send({type:'OFFER',dst:destination,payload:{type:'data',connectionId:'dc_'+request,
             sdp:{type:'offer',sdp},metadata,label:'YQS1',serialization:'raw',reliable:true,browser:'werift'}});
           diagnostic('offer_sent');
@@ -127,7 +127,7 @@ function cloud(opts,Socket=WebSocket) {
         seen.set(id,Date.now());
         diagnostic('offer_received');
         try {
-          const reply=await answerCloud(id,sdp,proof(src,id));
+          const reply=await answerCloud(id,sdp,proof(src,id),p.metadata.retry===true?1:0);
           send({type:'ANSWER',dst:src,payload:{type:'data',connectionId:cid,
             sdp:{type:'answer',sdp:reply},browser:'werift'}});
           diagnostic('answer_sent');

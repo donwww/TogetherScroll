@@ -11,10 +11,87 @@ const send = (ws, packet) => {
 const valid = code => typeof code === 'string' && /^[1-9]\d{7}$/.test(code);
 const signal = (text, prefix) => typeof text === 'string' && text.length <= 6500 && text.startsWith(prefix);
 
-// The public rendezvous service only forwards one offer and one reply per
-// request. Host ownership uses a separate random secret, never the short code.
-function broker() {
+const ticketId = value => typeof value==='string' && /^[\w-]{32}$/.test(value);
+const reject = (ws,message) => { send(ws,{type:'reject',message}); ws.close(); };
+
+// A paired channel is detached from the signaling registration so rotating the
+// invitation cannot interrupt an existing session. Never dial an address from
+// a packet. Frames can flow only between these two already-open sockets.
+function linkRelay(host,guest,idleMs) {
+  const idle=setTimeout(()=>{host.terminate();guest.terminate();},idleMs).unref();
+  function direction(from,to,maxBytes,rate,bandwidth) {
+    let last=Date.now(),frames=rate*2,bytes=bandwidth*2;
+    from.relay=(data,binary,now)=>{
+      const seconds=Math.max(0,now-last)/1000;
+      last=now;
+      frames=Math.min(rate*2,frames+seconds*rate)-1;
+      bytes=Math.min(bandwidth*2,bytes+seconds*bandwidth)-data.length;
+      if (!binary || !data.length || data.length>maxBytes || frames<0 || bytes<0 ||
+          to.readyState!==WebSocket.OPEN || to.bufferedAmount+data.length>512*1024) {
+        return from.close(1008,'Relay limit');
+      }
+      idle.refresh();
+      to.send(data,{binary:true});
+    };
+    from.once('close',()=>{
+      clearTimeout(idle);
+      from.relay=null;
+      to.close();
+    });
+  }
+  direction(guest,host,8192+32,32,64*1024);
+  direction(host,guest,65536+32,256,512*1024);
+  send(host,{type:'relay-ready'});
+  send(guest,{type:'relay-ready'});
+}
+
+// A fallback requires an answered offer, opt-in on both sides, possession of
+// its unguessable request ID and a second one-use ticket delivered to the host.
+function broker({relay=true,relayOfferMs=60000,relayBindMs=12000,relayIdleMs=60000}={}) {
   const hosts = new Map();
+  const tickets=new Map();
+  function remember(host,id) {
+    const expiry=setTimeout(()=>host.answered.delete(id),Math.min(60000,relayOfferMs)).unref();
+    host.answered.set(id,expiry);
+  }
+  function forget(entry) {
+    clearTimeout(entry.timer);
+    tickets.delete(entry.ticket);
+    entry.host.pending.delete(entry.id);
+    entry.guest.off('close',entry.cancel);
+    entry.guest.relay=null;
+  }
+  function waitForHost(host,guest,id) {
+    if (!ticketId(id) || !host.answered.has(id) || host.pending.size+host.active>=19)
+      return reject(guest,'中继申请已过期或房间已满，请重新加入');
+    clearTimeout(host.answered.get(id));
+    host.answered.delete(id);
+    const ticket=random();
+    const entry={guest,host,id,ticket};
+    entry.cancel=()=>forget(entry);
+    entry.timer=setTimeout(()=>{
+      forget(entry);
+      reject(guest,'房主未响应中继申请');
+    },relayBindMs).unref();
+    guest.once('close',entry.cancel);
+    guest.relay=()=>reject(guest,'中继尚未就绪');
+    tickets.set(ticket,entry);
+    host.pending.set(id,entry);
+    send(host.ws,{type:'relay-request',id,ticket});
+  }
+  function bind(ws,ticket) {
+    const entry=ticketId(ticket) && tickets.get(ticket);
+    if (!entry) return reject(ws,'中继票据无效');
+    const {host,guest}=entry;
+    forget(entry);
+    if (host.owner.current!==host || host.ws.readyState!==WebSocket.OPEN || guest.readyState!==WebSocket.OPEN) {
+      guest.close();
+      return reject(ws,'中继请求已失效');
+    }
+    host.active++;
+    guest.once('close',()=>host.active--);
+    linkRelay(ws,guest,relayIdleMs);
+  }
   function release(client) {
     if (client.channels) {
       if (client.owner.current === client) {
@@ -23,40 +100,53 @@ function broker() {
         entry.timer = setTimeout(()=>hosts.delete(entry.code),60000).unref();
       }
       for (const guest of client.channels.values()) guest.ws.close();
+      for (const expiry of client.answered.values()) clearTimeout(expiry);
+      client.answered.clear();
+      for (const entry of client.pending.values()) {
+        forget(entry);
+        reject(entry.guest,'房主已离线或更换邀请码');
+      }
     } else {
       client.host.channels.delete(client.id);
       clearTimeout(client.deadline);
     }
   }
   return (ws,msg) => {
-    const reject = message => {send(ws,{type:'reject',message}); ws.close();};
     let c = ws.rendezvous;
     if (!c) {
+      if (msg.type==='signal-bind') return relay ? bind(ws,msg.ticket) : reject(ws,'服务未启用中继');
       if (msg.type === 'signal-host') {
-        if (!valid(msg.code) || typeof msg.secret !== 'string' || !/^[\w-]{32}$/.test(msg.secret)) return reject('登记无效');
+        if (!valid(msg.code) || !ticketId(msg.secret)) return reject(ws,'登记无效');
         let owner = hosts.get(msg.code);
-        if (owner && owner.secret !== msg.secret) return reject('短码冲突，请刷新');
-        if (!owner && hosts.size >= 2000) return reject('服务繁忙，请稍后重试');
+        if (owner && owner.secret !== msg.secret) return reject(ws,'短码冲突，请刷新');
+        if (!owner && hosts.size >= 2000) return reject(ws,'服务繁忙，请稍后重试');
         owner ??= {code:msg.code,secret:msg.secret};
         clearTimeout(owner.timer);
         owner.current?.ws.close();
-        c = owner.current = {ws,owner,channels:new Map()};
+        c = owner.current = {ws,owner,channels:new Map(),answered:new Map(),pending:new Map(),active:0};
         hosts.set(msg.code,owner);
         send(ws,{type:'registered'});
       } else {
         const host = hosts.get(msg.code)?.current;
         if (msg.type !== 'signal-join' || !host || host.ws.readyState !== WebSocket.OPEN)
-          return reject('短码无效或房主不在线，请核对短码和信令地址');
-        if (host.channels.size >= 24) return reject('当前请求较多，请稍后再试');
-        c = {ws,host,id:random(),deadline:setTimeout(()=>ws.close(),35000).unref()};
+          return reject(ws,'短码无效或房主不在线，请核对短码和信令地址');
+        if (Object.hasOwn(msg,'relayId')) return relay ? waitForHost(host,ws,msg.relayId) : reject(ws,'服务未启用中继');
+        if (host.channels.size >= 24) return reject(ws,'当前请求较多，请稍后再试');
+        c = {ws,host,id:random(),deadline:setTimeout(()=>ws.close(),35000).unref(),
+          relay:relay && msg.relay===true && host.answered.size+host.channels.size<64};
         host.channels.set(c.id,c);
-        send(host.ws,{type:'request',id:c.id});
+        send(host.ws,{type:'request',id:c.id,relay:c.relay,retry:!!msg.retry});
       }
       ws.rendezvous = c;
       ws.once('close',()=>release(c));
       return;
     }
     if (c.channels) {
+      if (msg.type==='reject' && c.pending.has(msg.id)) {
+        const entry=c.pending.get(msg.id);
+        forget(entry);
+        return reject(entry.guest,'房主暂时无法接受中继，请检查是否锁房或已满');
+      }
       const guest = c.channels.get(msg.id);
       if (!guest || guest.offered) return;
       if (msg.type === 'reject') {
@@ -64,12 +154,14 @@ function broker() {
         guest.ws.close();
       } else if (msg.type === 'offer' && signal(msg.text,'YQS1-')) {
         guest.offered = true;
-        send(guest.ws,{type:'offer',text:msg.text});
+        guest.relay=guest.relay && msg.relay===true;
+        send(guest.ws,{type:'offer',text:msg.text,...(guest.relay?{relay:true,id:guest.id}:{})});
       }
     } else if (c.offered && msg.type === 'answer' && signal(msg.text,'YQA1-')) {
-      send(c.host.ws,{type:'answer',text:msg.text,id:c.id});
+      if (c.relay && c.host.owner.current===c.host) remember(c.host,c.id);
+      send(c.host.ws,{type:'answer',text:msg.text,id:c.id,relay:c.relay});
       ws.close();
-    } else reject('直连握手无效');
+    } else reject(ws,'直连握手无效');
   };
 }
 
@@ -88,7 +180,7 @@ function remote(opts) {
     let heartbeat;
     ws.on('open',()=>{
       diagnostic('signal_open');
-      send(current,host ? {type:'signal-host',code,secret} : {type:'signal-join',code});
+      send(current,host ? {type:'signal-host',code,secret} : {type:'signal-join',code,relay:true,retry:!!opts.attempt});
     });
     ws.on('error',()=>current.terminate());
     ws.on('close',()=>{
@@ -126,14 +218,18 @@ function remote(opts) {
         }
         if (host && msg.type==='request') {
           diagnostic('join_requested');
-          const text = await offer(msg.id);
-          send(current,{type:'offer',id:msg.id,text});
+          const text = await offer(msg.id,!!msg.relay,msg.retry===true ? 1 : 0);
+          send(current,{type:'offer',id:msg.id,text,relay:!!msg.relay});
+        } else if (host && msg.type==='relay-request') {
+          if (!ticketId(msg.id) || !ticketId(msg.ticket)) throw Error('Invalid relay request');
+          await opts.relayRequest(msg.id,msg.ticket);
         } else if (host && msg.type==='answer') {
           diagnostic('answer_received');
           await accept(msg.id,msg.text);
         } else if (!host && msg.type==='offer') {
           diagnostic('offer_received');
-          const text = await answer(msg.text);
+          if (msg.relay && !ticketId(msg.id)) throw Error('Invalid relay response');
+          const text = await answer(msg.text,msg.relay?msg.id:null);
           if (!active || current !== ws || current.readyState!==WebSocket.OPEN) return;
           active = false;
           send(current,{type:'answer',text});

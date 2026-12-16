@@ -72,6 +72,10 @@ internal class Network
                 guest.hub.JoinPeer(shortCode,"朋友A",signal);
             } else guest.hub.Join("",invite,"朋友A");
             await Until(()=>guest.state.Int("need")==2,"guest joins with code, no manual reply");
+            if(peer && Environment.GetEnvironmentVariable("YQS_TEST_NO_UDP")=="1") {
+                await Until(()=>host.hub.PeerNetwork.Contains("中继 1 人") && guest.hub.PeerNetwork.Contains("加密中继"),"relay fallback");
+                await Until(()=>guest.hub.PeerNetwork.Contains("平均往返"),"measured round trip");
+            }
             string me=guest.state.Str("me");
             if(guest.state.Str("pairCode")!="") throw new Exception("pairCode leaked");
             bridge.Options.Proxy=null;
@@ -146,7 +150,7 @@ internal class Network
             }
             guest.error="";
             host.hub.Leave();
-            await Until(()=>guest.error.Contains("解散") || (peer && guest.error.Contains("直连中断")),"host dissolution");
+            await Until(()=>guest.error.Contains("解散") || (peer && guest.error.Contains("连接中断")),"host dissolution");
         }
     }
     [STAThread]

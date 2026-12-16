@@ -13,7 +13,13 @@
 3. 朋友选择同一种连接方式并输入房主分享的 8 位直连码。浏览器配对信息仅限房主本人使用。
 4. 过半投票可切换视频，也可以即时评分、发送表情。房主可逐人关闭直接切换权限。点赞、收藏、转发、评论会使用房主账号，建议先检查「互动设置」中的确认选项。
 
-异地免配置依赖 PeerJS 公共信令，直连双方可以看到对方的网络地址。只邀请信任的朋友。受限网络可选用独立的[公网房间服务](https://github.com/donwww/TogetherScroll/releases/latest/download/RoomServer.zip)。本项目与抖音官方无关联，网页布局变化可能影响识别。
+异地免配置依赖 PeerJS 公共信令，直连双方可以看到对方的网络地址。只邀请信任的朋友。本项目与抖音官方无关联，网页布局变化可能影响识别。
+
+## 国内直连与中继
+
+1.6 默认优先选择物理网卡和国内 STUN，保留备用节点。实际线路受系统路由和网络环境影响。房间设置显示直连或中继、平均往返延迟、探测超时次数和网络诊断。
+
+「异地免配置」没有中继。需要自动回退时，先[部署](deploy/README.md)新版 [RoomServer.zip](https://github.com/donwww/TogetherScroll/releases/latest/download/RoomServer.zip)。双方使用 1.6 以上版本，在「P2P 直连 → 切换 → 直连+中继」各填一次相同的可信 wss:// 地址。开房后仍只分享 8 位码，入房直连不通时自动尝试加密中继，无需换码。客户端没有预填服务地址。
 
 ## 自动更新
 
@@ -32,7 +38,7 @@
 使用 Windows x64、PowerShell 7 和 Node 22。初次从干净源码构建，先在 server、rtc 和 test/dom 内分别运行 npm ci --ignore-scripts。发布脚本使用本机 Node 22.19.0 x64，其他版本需同步修改版本检查和许可文件。更新主程序用 build/compile.ps1 App，重新制作分发包用 build/package.ps1。
 
 ```powershell
-node --test server/tests.js server/peer-tests.js extension/tests/offline.test.cjs test/dom/adapter.test.cjs test/public-signal.test.cjs test/video.test.cjs
+node --test server/tests.js server/peer-tests.js extension/tests/offline.test.cjs test/dom/adapter.test.cjs test/public-signal.test.cjs test/video.test.cjs test/direct.test.cjs test/relay.test.cjs test/relay-broker.test.cjs
 node test/load.js
 & .\build\compile.ps1 Preview
 & .\build\Preview.exe

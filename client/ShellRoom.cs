@@ -229,6 +229,12 @@ namespace Together
             var panel = Stack(Split(top, Row(Tool("minus", () => WindowState = WindowState.Minimized, "最小化"),
                 Btn(Host ? "关闭房间" : "退出房间", Leave, "", null, warn))), Space(7), Box(tab,tile,3), Space(11));
             if (hub.IsPeer && peerError != "") panel.Children.Add(Hint(peerError));
+            if (hub.IsPeer) {
+                networkDetails=Label(hub.PeerNetwork,12,faint);
+                networkDetails.TextWrapping=TextWrapping.Wrap;
+                panel.Children.Add(networkDetails);
+                panel.Children.Add(Space(7));
+            }
             if (settings == "pair") Pair(panel);
             else if (settings == "style") StylePage(panel);
             else if (settings == "actions") Modes(panel);

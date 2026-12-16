@@ -53,7 +53,12 @@ try {
     $env:TEST_INVITE_IDLE="$IdleSeconds"
     & "$app\Network.exe"
     if ($LASTEXITCODE) {throw 'Failed TLS signaling integration test'}
+    $env:YQS_TEST_NO_UDP='1'
+    $env:TEST_INVITE_IDLE='0'
+    & "$app\Network.exe"
+    if ($LASTEXITCODE) {throw 'Failed encrypted WSS relay integration test'}
 } finally {
+    $env:YQS_TEST_NO_UDP=$null
     $proxy.StandardInput.Close()
     if(!$proxy.WaitForExit(1500)) { $proxy.Kill() }
     $proxy.Dispose()

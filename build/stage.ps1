@@ -9,7 +9,7 @@ $rtc=Join-Path $root "rtc"
 $docker=Join-Path $dist "RoomServer"
 New-Item -ItemType Directory -Force -Path $root,$srv,$edge,$rtc,"$srv\node_modules",$docker,"$docker\server\node_modules" | Out-Null
 Copy-Item -LiteralPath 'build\Together.exe' -Destination "$root\一起刷.exe" -Force
-Copy-Item -LiteralPath 'server\index.js','server\peer.js','server\signaling.js','server\public-signal.js','server\package.json','server\package-lock.json' -Destination $srv -Force
+Copy-Item -LiteralPath 'server\index.js','server\peer.js','server\direct.js','server\relay.js','server\signaling.js','server\public-signal.js','server\package.json','server\package-lock.json' -Destination $srv -Force
 Copy-Item -LiteralPath 'rtc\package.json','rtc\package-lock.json' -Destination $rtc -Force
 Copy-Item -LiteralPath 'server\node_modules\ws' -Destination "$srv\node_modules" -Recurse -Force
 Copy-Item -LiteralPath 'rtc\node_modules' -Destination $rtc -Recurse -Force

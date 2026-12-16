@@ -1,11 +1,11 @@
-param([ValidateSet('App','Network','Preview')][string]$Mode='App')
+param([ValidateSet('App','Network','Preview','Adapters')][string]$Mode='App')
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $refs=@('/r:System.Web.Extensions.dll','/r:System.Security.dll','/r:System.Xaml.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',"/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll")
-$files=@('client\Hub.cs','client\Peer.cs','client\Diagnostics.cs')
+$files=@('client\Hub.cs','client\Peer.cs','client\Diagnostics.cs','client\PeerAdapters.cs')
 $options=@('/nologo','/codepage:65001','/optimize+','/platform:x64')
-if ($Mode -ne 'Network') {
+if ($Mode -in 'App','Preview') {
     $refs+=@('/r:System.Net.Http.dll','/resource:client\UpdateKey.xml,publisher.xml')
     $files+='client\Updates.cs'
     $files+=@(Get-ChildItem -Path client -Filter 'Shell*.cs' | ForEach-Object { $_.FullName })

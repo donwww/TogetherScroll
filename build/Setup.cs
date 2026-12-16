@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Diagnostics;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("一起刷 · 安装")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 internal static class Setup {
     static readonly string[] Bundled = {"extension","rtc","server","使用说明.txt","一起刷.exe"};
     static void MoveItem(string src,string dst) {
@@ -113,7 +113,7 @@ internal static class Setup {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs");
-        var window=new Form { Text="安装一起刷 1.5",ClientSize=new Size(462,255),StartPosition=FormStartPosition.CenterScreen,
+        var window=new Form { Text="安装一起刷 1.6",ClientSize=new Size(462,255),StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=Color.White,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath),Font=new Font("Microsoft YaHei UI",10)};
         var title=new Label { Text="一起刷",Location=new Point(22,17),AutoSize=true,Font=new Font(window.Font.FontFamily,18,FontStyle.Bold) };

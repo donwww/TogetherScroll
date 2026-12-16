@@ -375,7 +375,8 @@ class Room {
 }
 
 function createService(options = {}) {
-  const signal = require('./signaling').broker();
+  const relay = options.relay ?? (process.env.YQS_RELAY !== 'off');
+  const signal = require('./signaling').broker({...options,relay});
   const service = {rooms:new Map(), codes:new Map(), pairMs:600000, navMs:8000, actionMs:15000, ...options};
   const {rooms, codes} = service;
   function authenticate(socket, msg) {
@@ -410,7 +411,7 @@ function createService(options = {}) {
       res.end(JSON.stringify({ok:true, service:'together-scroll'}));
     } else res.writeHead(404).end();
   });
-  const wss = new WebSocketServer({noServer:true, maxPayload:8192, perMessageDeflate:false});
+  const wss = new WebSocketServer({noServer:true, maxPayload:relay ? 65536+32 : 8192, perMessageDeflate:false});
   const attempts = new Map();
   server.on('upgrade', (req, socket, head) => {
     const origin = req.headers.origin;
@@ -436,6 +437,8 @@ function createService(options = {}) {
       if (socket.readyState !== WebSocket.OPEN) return;
       try {
         const now = Date.now();
+        if (socket.relay) return socket.relay(data,binary,now);
+        if (data.length>8192) return socket.close(1009,'Message too large');
         credit = Math.min(40, credit + (now-last)*0.016);
         last = now;
         if (--credit < 0) return fail(socket, '操作过于频繁', true);
@@ -444,7 +447,7 @@ function createService(options = {}) {
         try { msg = JSON.parse(data.toString()); }
         catch { throw new UserError('消息格式不正确'); }
         check(msg && typeof msg.type === 'string');
-        if (socket.rendezvous || (!socket.session && (msg.type==='signal-host' || msg.type==='signal-join'))) {
+        if (socket.rendezvous || (!socket.session && (msg.type==='signal-host' || msg.type==='signal-join' || msg.type==='signal-bind'))) {
           signal(socket,msg);
           clearTimeout(handshake);
         } else if (!socket.session) {

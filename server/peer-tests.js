@@ -194,14 +194,17 @@ async function establish(t,signal,extra) {
   assert.match(code,/^\d{8}$/);
   assert.notEqual(code,room);
   async function join(name,current=code) {
-    const p=peer(t,'guest');
+    const p=peer(t,'guest',extra);
     const {url}=await p.next('ready');
     p.send({type:'join',code:current,signal});
     if (!name) return p.next('error');
     const answer = await p.next('answer');
     assert.equal(answer.room,room);
     assert.equal(answer.text,'');
-    await Promise.all([host.next('linked'),p.next('linked')]);
+    const [a,b]=await Promise.all([host.next('linked'),p.next('linked')]);
+    const route=extra?.YQS_TEST_NO_UDP==='1'?'relay':'direct';
+    assert.equal(a.route,route);
+    assert.equal(b.route,route);
     const g=await client(t,url);
     g.send({type:'join',room,name});
     await g.next('welcome');
@@ -209,6 +212,18 @@ async function establish(t,signal,extra) {
   }
   return {host,h,code,publish,join,hostUrl:h.ws.url};
 }
+test('blocked UDP falls back to encrypted relay and stays connected on code change',{timeout:15000},async t=>{
+  const {host,join,publish,code,h}=await establish(t,(await server(t)).url,{YQS_TEST_NO_UDP:'1'});
+  const g=await join('朋友');
+  assert.ok(host.diagnostics.includes('relay_connected'));
+  await h.next('state',s=>s.members.length===2);
+  publish(true);
+  assert.notEqual((await host.next('published')).code,code);
+  g.send({type:'ping'});
+  await g.next('pong');
+  g.send({type:'create',name:'forbidden'});
+  assert.match((await g.next('error')).message,/只能/);
+});
 for (const transport of ['LAN','WSS']) {
   test('reusable '+transport+' code joins two guests; refresh preserves active peers',{timeout:22000},async t=>{
     const signal=transport==='LAN' ? '' : (await server(t)).url;

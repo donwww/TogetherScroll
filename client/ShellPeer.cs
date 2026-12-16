@@ -10,7 +10,8 @@ namespace Together
     {
         string mode, signal, route, peerError = "";
         string PeerEndpoint { get { return route=="lan" ? "" : route=="peerjs" ? "peerjs" : signal; } }
-        string RouteTitle { get { return route=="lan" ? "同一局域网" : route=="peerjs" ? "异地免配置" : "自建信令"; } }
+        string RouteTitle { get { return route=="lan" ? "同一局域网" : route=="peerjs" ? "异地免配置" : "直连+中继"; } }
+        TextBlock networkDetails;
         bool editSignal, installHelp;
         DateTime copyPendingUntil=DateTime.MinValue;
 
@@ -27,11 +28,15 @@ namespace Together
         }
         void PeerEvent(string kind, string value)
         {
+            if(kind=="network") {
+                if(networkDetails!=null) networkDetails.Text=value;
+                return;
+            }
             if (mode != "peer" || (state == null && !connecting)) return;
             if (kind == "error" || kind == "unavailable") {
                 peerError = value;
                 if (state != null) { Toast(value); return; }
-            } else if (kind == "published") {
+            } else if (kind == "published" || (kind=="linked" && !string.IsNullOrEmpty(hub.PeerCode))) {
                 peerError = "";
             } else if (kind == "wait") {
                 if (state == null) status = value;
@@ -52,14 +57,15 @@ namespace Together
                 panel.Children.Add(Box(Even(
                     Tab("异地免配置",route=="peerjs",()=>ChooseRoute("peerjs")),
                     Tab("同一局域网",route=="lan",()=>ChooseRoute("lan")),
-                    Tab("自建信令",route=="custom",()=>ChooseRoute("custom"))),tile,3));
+                    Tab("直连+中继",route=="custom",()=>ChooseRoute("custom"))),tile,3));
+                if(route!="lan") panel.Children.Add(Toggle("国内直连优先",hub.Get("preferDirect","1")=="1",v=>Local("preferDirect",v)));
             }
             if(route=="custom") {
-                panel.Children.Add(Hint("双方填写相同的 wss:// 信令地址。"));
+                panel.Children.Add(Hint("双方填同一可信的 wss:// 地址，保存后只需 8 位码。直连失败时自动中继，需 1.6 以上客户端和服务。"));
                 panel.Children.Add(Input("signal",signal,v=>signal=v));
             } else {
                 panel.Children.Add(Hint(route=="lan" ? "双方选择同一局域网，使用 8 位直连码加入。" :
-                    "PeerJS 协助建立直连，无需填写地址。双方可见彼此的网络地址，请只和信任的朋友使用。"));
+                    "PeerJS 协助直连，无中继。双方可见彼此的网络地址，请只和信任的朋友使用。"));
             }
         }
         void ChooseRoute(string selectedRoute)
@@ -81,7 +87,7 @@ namespace Together
         }
         string PeerDescription()
         {
-            string where = route=="custom" ? "自建信令 · " + signal : RouteTitle;
+            string where = route=="custom" ? "直连+中继 · " + signal : RouteTitle;
             return Host ? where + "。点击顶部的直连码复制，所有朋友共用同一码。" : where;
         }
         void ExtensionFolder(bool copy)

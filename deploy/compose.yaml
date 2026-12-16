@@ -5,6 +5,7 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: "8765"
+      YQS_RELAY: "${YQS_RELAY:-on}"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

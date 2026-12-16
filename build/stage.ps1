@@ -18,8 +18,8 @@ $runtime=(Get-Command node.exe).Source
 if ((& $runtime --version) -ne 'v22.19.0') {throw 'Update the matching Node.js LICENSE before distributing another version.'}
 Copy-Item -LiteralPath $runtime -Destination "$srv\node.exe" -Force
 Copy-Item -LiteralPath 'build\node.LICENSE' -Destination $srv -Force
-Get-ChildItem 'extension' -File | Copy-Item -Destination $edge -Force
+Copy-Item -LiteralPath 'extension\content.js','extension\douyin.js','extension\manifest.json','extension\popup.css','extension\popup.html','extension\popup.js','extension\README.md','extension\worker.js' -Destination $edge -Force
 if(Test-Path -LiteralPath '使用说明.md') { Copy-Item -LiteralPath '使用说明.md' -Destination "$root\使用说明.txt" -Force }
-Get-ChildItem 'deploy' -File | Copy-Item -Destination $docker -Force
+Copy-Item -LiteralPath 'deploy\Caddyfile','deploy\compose.yaml','deploy\Dockerfile','deploy\.dockerignore','deploy\README.md' -Destination $docker -Force
 Copy-Item -LiteralPath 'server\index.js','server\signaling.js','server\package.json','server\package-lock.json' -Destination "$docker\server" -Force
 Copy-Item -LiteralPath 'server\node_modules\ws' -Destination "$docker\server\node_modules" -Recurse -Force

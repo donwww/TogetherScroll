@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -208,7 +209,6 @@ namespace Together
         Border Header(Border bar)
         {
             if (state != null && locked) return bar;
-            bar.Cursor = Cursors.SizeAll;
             Point? start = null;
             // Buttons handle the down event and capture the mouse. Let short
             // clicks through, but cancel the press before entering the native move loop.
@@ -276,6 +276,35 @@ namespace Together
             if (Keyboard.FocusedElement is TextBox && (string)((TextBox)Keyboard.FocusedElement).Tag == id) restore = field;
             return wrap;
         }
+        string lastView;
+        string ViewKey()
+        {
+            if (state == null)
+                return connecting ? "connecting" : "lobby/" + joining + "/" + mode +
+                    (mode == "peer" ? "/" + route + "/" + editSignal : "");
+            return "room/" + page + (page == "settings" ? "/" + settings +
+                (settings == "pair" ? "/" + installHelp : "") : "");
+        }
+        void Transition()
+        {
+            string next = theme + "/" + ViewKey();
+            bool animate = lastView != null && lastView != next;
+            lastView = next;
+            // Paint also runs for every vote, heartbeat and text update.
+            // Keep the header stable and animate only newly selected content.
+            if (!animate || !IsLoaded || !SystemParameters.ClientAreaAnimation) return;
+            var content = (FrameworkElement)scroll ?? surface;
+            var duration = TimeSpan.FromMilliseconds(135);
+            var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+            content.BeginAnimation(OpacityProperty, new DoubleAnimation(scroll == null ? .88 : .62, 1, duration)
+                { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            if (scroll != null) {
+                var slide = new TranslateTransform();
+                scroll.RenderTransform = slide;
+                slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(4, 0, duration)
+                    { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            }
+        }
         void Paint(bool preserve = false)
         {
             if (resizing != null) return;
@@ -299,10 +328,12 @@ namespace Together
                 body.Children.Add(Sliding(Lobby()));
             } else {
                 body.Children.Add(Header(Toolbar()));
+                if (page != "") body.Children.Add(RatingBar());
                 if (notice != "") body.Children.Add(Alert(notice));
                 string banner = Banner();
                 if (banner != "") body.Children.Add(Alert(banner));
-                if (page != "") {
+                if (page == "") body.Children.Add(RatingBar());
+                else {
                     UIElement p = page == "rate" ? Rating() : page == "emoji" ? Emoji() : page == "actions" ? Actions() : Settings();
                     var panel = Box(p, Brushes.Transparent);
                     panel.Padding = new Thickness(15,3,15,15);
@@ -319,6 +350,7 @@ namespace Together
                 frame.Children.Add(Grip(false,false));
             }
             Content = frame;
+            Transition();
             if (scroll != null) scroll.ScrollToVerticalOffset(offset);
             if (restore != null && preserve) {
                 restore.Focus();
@@ -380,7 +412,7 @@ namespace Together
                 body.Children.Add(Stack(Label(mode=="peer"?"昵称（选填，留空自动生成）":"你的昵称",13,ink,true), Space(6), Input("name", name, v => name = v, 20), Space(14)));
                 if (!joining) {
                     body.Children.Add(Stack(Label("转发给谁（选填）",13,ink,true), Space(6), Input("target",target,v => target = v,60),
-                        Hint("填写抖音好友或群聊的完整名称，留空关闭转发。")));
+                        Hint("填好友或群聊全名，也可以只在扩展里填。两处都留空时不转发。")));
                 } else if(mode!="peer") {
                     body.Children.Add(Stack(Label(mode == "public" ? "完整邀请或 8 位房间码" : "本机房间码",13,ink,true),
                         Space(6), Input("invite", invite, v => invite = v)));

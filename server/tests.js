@@ -63,6 +63,42 @@ async function setup(t, options) {
   return {host,hello,connect,join,bind,url,room,pairCode};
 }
 
+test('recipient sync rejects stale pairing, guest changes and stale saves, cancels previous votes', async t => {
+  const {host,connect,pairCode,join,room}=await setup(t);
+  const guest=await join('guest');
+  const pair={type:'pair',code:pairCode,syncTarget:true,expectedTarget:'群组',target:'群组'};
+  await (await connect({...pair,expectedTarget:''})).error(null,true);
+  await (await connect({...pair,target:'bad\nname'})).error(null,true);
+  const bridge=await connect(pair);
+  const welcome=await bridge.wait('welcome');
+  assert.equal(welcome.target,'群组');
+  bridge.send({type:'video',video:'clip'});
+  const {round,syncTarget}=await host.state(s=>s.video==='clip');
+  assert.equal(syncTarget,true);
+  const oldVote={type:'action',round,action:'share',text:'群组'};
+  guest.send(oldVote);
+  await host.state(s=>s.proposals.length===1);
+  const edit={type:'setRecipient',expectedTarget:'群组',target:'好友 A'};
+  await guest.error(edit);
+  await guest.error({type:'set',key:'target',value:'好友 A'});
+  bridge.send(edit);
+  assert.equal((await bridge.wait('recipient')).target,'好友 A');
+  const updated=await guest.state(s=>s.target==='好友 A');
+  assert.equal(updated.proposals.length,0);
+  await host.error({...oldVote});
+  await bridge.error({...edit,target:'朋友 B'});
+  await host.error({type:'set',key:'target',value:'其他',expectedTarget:'群组'});
+  bridge.socket.close();
+  await host.state(s=>!s.paired);
+  host.send({type:'set',key:'target',value:'新群'});
+  await host.state(s=>s.target==='新群');
+  const resume=await connect({type:'resumeBridge',token:welcome.token,room});
+  assert.equal((await resume.wait('welcome')).target,'新群');
+  resume.send({type:'setRecipient',expectedTarget:'新群',target:''});
+  await host.state(s=>s.target==='');
+  assert.equal((await resume.wait('recipient')).target,'');
+});
+
 test('health check, origin, room lock, pairing, role isolation and heartbeat', async t => {
   const {host,connect,join,bind,url,room,pairCode} = await setup(t);
   const resp = await fetch(url.replace('ws:', 'http:')+'/health');

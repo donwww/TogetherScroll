@@ -25,7 +25,13 @@ function status() {
   const online = !!active?.online;
   const name = online ? (active.video ? '展示中' : '已连接') : (active ? '连接中' : '未连接');
   return {online, ...effects, status:name, message, bound:!!active, resume:!active && !!session?.token,
-    server:session?.url || '',target:session?.target || '', room:session?.room || ''};
+    server:session?.url || '',target:session?.target || '', room:session?.room || '',
+    syncTarget:online && !!session?.syncTarget};
+}
+function recipientName(value) {
+  if (typeof value !== 'string' || [...value].length > 60 ||
+      /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value)) throw Error('请检查转发名称，最多 60 个字。');
+  return value.trim();
 }
 function badge(text) {
   chrome.action.setBadgeBackgroundColor({color:'#158361'});
@@ -65,7 +71,8 @@ function connect(a) {
   const valid = () => a === active && a.socket === ws;
   a.timer = setTimeout(() => { if (valid()) ws.close(); }, 9000);
   ws.onopen = () => send(a, session.token ?
-    {type:'resumeBridge',room:session.room,token:session.token} : {type:'pair',code:session.code});
+    {type:'resumeBridge',room:session.room,token:session.token} :
+    {type:'pair',code:session.code,syncTarget:true,expectedTarget:session.expectedTarget,target:session.target});
   ws.onclose = () => {
     if (!valid()) return;
     clearTimeout(a.timer);
@@ -90,9 +97,20 @@ function connect(a) {
       unbind(String(cmd.message || '配对已失效，请重新配对。'));
       return;
     }
+    if (cmd?.type === 'error') {
+      message = String(cmd.message || '房间未接受操作');
+      return;
+    }
     if (cmd?.type === 'welcome' && !a.online && cmd.id === 'bridge' && cmd.room && cmd.token) {
       clearTimeout(a.timer);
-      session = {url:session.url,target:session.target,token:cmd.token,room:cmd.room};
+      const syncTarget = Object.hasOwn(cmd,'target');
+      let target = session.target;
+      if (syncTarget) {
+        try { target = recipientName(cmd.target); }
+        catch { return unbind('转发对象无效，请重新绑定。'); }
+        if (!session.token && target !== session.target) return unbind('转发对象已变化，请重新核对后绑定。');
+      }
+      session = {url:session.url,target,token:cmd.token,room:cmd.room,syncTarget};
       a.online = true;
       a.retries = 0;
       badge('ON');
@@ -109,6 +127,11 @@ function connect(a) {
       return;
     }
     if (!a.online || !cmd) return;
+    if (cmd.type === 'recipient' && session.syncTarget) {
+      try { session.target = recipientName(cmd.target); }
+      catch { return unbind('转发对象无效，请重新绑定。'); }
+      return;
+    }
     if (cmd.type === 'cancel' && cmd.id === a.running) {
       a.port.postMessage({type:'cancel'});
       a.running = '';
@@ -139,8 +162,7 @@ async function bind({tabId, pair, target, resume, consent, server}) {
   if (resume && !session?.token) throw Error('配对已过期，请重新配对。');
   const details = resume ? session : parsePair(pair);
   if (consent !== true || server !== details.url) throw Error('请核对服务器后重新授权。');
-  if (typeof target !== 'string' || [...target].length > 60 ||
-      /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(target)) throw Error('请检查转发名称，最多 60 个字。');
+  target = resume ? details.target : recipientName(target ?? details.target);
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active || !tab.url?.startsWith('https://www.douyin.com/')) {
     throw Error('请先切换到 www.douyin.com 的视频标签页。');
@@ -150,7 +172,7 @@ async function bind({tabId, pair, target, resume, consent, server}) {
   });
   if (active || !injection?.documentId) throw Error('无法绑定标签页，请刷新页面。');
   const port = chrome.tabs.connect(tabId, {documentId:injection.documentId,name:'douyin-host'});
-  session = {...details,target};
+  session = {...details,target,expectedTarget:details.target};
   const a = active = {port,video:'',reason:'loading',lastScan:Date.now(),hint:'正在识别视频…',running:'',seen:new Set(),retries:0};
   message = '正在连接房间…';
   port.onDisconnect.addListener(() => {
@@ -182,6 +204,14 @@ chrome.runtime.onMessage.addListener((msg,sender,reply) => {
   if (msg.type === 'bind') {
     bind(msg).then(() => reply(status()), e => reply({...status(),error:e.message}));
     return true;
+  }
+  if (msg.type === 'setRecipient') {
+    try {
+      if (!active?.online || !session?.syncTarget || active.socket.readyState !== WebSocket.OPEN)
+        throw Error('请检查连接或升级房间服务。');
+      if (session.target !== msg.expectedTarget) throw Error('转发对象已变化，请重新核对。');
+      send(active,{type:'setRecipient',expectedTarget:session.target,target:recipientName(msg.target)});
+    } catch (e) { reply({...status(),error:e.message}); return; }
   }
   if (msg.type === 'stop') unbind('已解除绑定。新的配对码可在房主客户端生成。');
   if (msg.type === 'effect' && Object.hasOwn(options,msg.key) && options[msg.key].includes(msg.value)) {

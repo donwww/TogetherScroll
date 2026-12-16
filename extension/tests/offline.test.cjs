@@ -83,7 +83,7 @@ test('One-time pairing, stale commands, recipient pinning, cancellation and resu
   await ask(valid);
   const [ws] = sockets;
   ws.open();
-  assert.deepEqual(ws.out[0],{type:'pair',code:'1234567890'});
+  assert.deepEqual(ws.out[0],{type:'pair',code:'1234567890',syncTarget:true,expectedTarget:'',target:valid.target});
   ws.receive({type:'welcome',id:'bridge',room:'12345678',token:'test'});
   port.onMessage.emit({type:'video',video:'a',message:'ok'});
   assert.equal(ws.out.at(-1).video,'a');
@@ -170,6 +170,28 @@ test('Never toggles an unknown or already active state; blocks obstructed clicks
   await command('like');
   assert.equal(button.clicks,1);
 });
+test('desktop target from clipboard is prefilled, then only matching shares may execute',async t=>{
+  const {ask,sockets,port}=worker();
+  t.after(()=>ask({type:'stop'}));
+  const pair=valid.pair+' 好友  A';
+  await ask({...valid,pair,target:undefined});
+  const ws=sockets[0];
+  ws.open();
+  assert.equal(ws.out[0].target,'好友  A');
+  assert.equal(ws.out[0].expectedTarget,'好友  A');
+  ws.receive({type:'welcome',id:'bridge',room:'12345678',token:'test',target:'好友  A'});
+  assert.equal((await ask({type:'status'})).target,'好友  A');
+  port.onMessage.emit({type:'video',video:'a',message:'ok'});
+  const share={type:'execute',id:'1',action:'share',video:'a',text:'好友  A'};
+  ws.receive(share);
+  assert.equal(port.out.at(-1).text,'好友  A');
+  ws.receive({type:'cancel',id:'1'});
+  ws.receive({type:'recipient',target:''});
+  ws.receive({...share,id:'2'});
+  assert.equal(ws.out.at(-1).ok,false);
+  assert.equal(port.out.at(-1).type,'cancel');
+  assert.ok((await ask({type:'setRecipient',expectedTarget:'过期',target:'另一人'})).error);
+});
 test('Simulated Chrome port exchanges commands and completion with real local room service',async t=>{
   const {createService} = require('../../server/index.js');
   const {server,close} = createService();
@@ -195,8 +217,27 @@ test('Simulated Chrome port exchanges commands and completion with real local ro
   assert.ok(bound.bound);
   port.onMessage.emit({type:'video',video:'v1',message:'ok'});
   const linked=await wait(()=>messages.find(m=>m.paired && m.video==='v1'));
+  assert.equal(linked.target,valid.target);
+  assert.equal(linked.syncTarget,true);
+  host.send(JSON.stringify({type:'set',key:'target',value:'新群聊'}));
+  await wait(()=>messages.find(m=>m.target==='新群聊'));
+  const waitForTarget=async target=>{
+    for(let i=0;i<80;i++){
+      if ((await ask({type:'status'})).target===target) return;
+      await new Promise(resolve=>setTimeout(resolve,10));
+    }
+    assert.fail('Extension recipient update not received');
+  };
+  await waitForTarget('新群聊');
+  host.send(JSON.stringify({type:'action',action:'share',text:'新群聊',round:linked.round}));
+  const share=await wait(()=>port.out.find(m=>m.action==='share'));
+  assert.equal(share.text,'新群聊');
+  await ask({type:'setRecipient',expectedTarget:'新群聊',target:'朋友 B'});
+  await wait(()=>messages.find(m=>m.target==='朋友 B' && !m.busy && m.proposals.length===0));
+  await waitForTarget('朋友 B');
+  assert.equal(port.out.at(-1).type,'cancel');
   host.send(JSON.stringify({type:'direct',round:linked.round,direction:'down'}));
-  const cmd=await wait(()=>port.out.find(m=>m.type==='execute'));
+  const cmd=await wait(()=>port.out.find(m=>m.type==='execute' && m.action==='down'));
   assert.equal(cmd.action,'down');
   port.onMessage.emit({type:'result',id:cmd.id,ok:true,message:'sent'});
   port.onMessage.emit({type:'video',video:'v2',message:'ok'});

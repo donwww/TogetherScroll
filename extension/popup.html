@@ -22,10 +22,10 @@
   <bdi id="address" dir="ltr"></bdi>
   <details id="share">
     <summary id="summary">设置转发对象（可选）</summary>
-    <input id="target" aria-label="转发对象" placeholder="与房间设置相同的好友或群聊全名" maxlength="120" autocomplete="off">
-    <small>请避开同名对象。清空此栏可禁止转发。</small>
+    <input id="target" aria-label="转发对象" placeholder="好友或群聊的完整名称" maxlength="120" autocomplete="off">
+    <small>桌面端已填写时无需再填。也可以只在此处填写，绑定后同步到房间。请避开同名对象。</small>
   </details>
-  <small>只绑定可信服务器。绑定后，房间可切换此页视频、同步视频标识，按房间权限用我的抖音账号点赞、收藏、评论和转发。</small>
+  <small>只绑定可信服务器。转发对象随房主设置同步。房间可切换此页视频、同步视频标识，按房间权限用我的抖音账号点赞、收藏、评论和转发。</small>
   <button id="submit" class="primary">同意并绑定当前页</button>
 </section>
 <section id="bound" hidden>
@@ -33,6 +33,13 @@
     <dt>房间</dt><dd id="room"></dd>
     <dt>转发对象</dt><dd id="recipient"></dd>
   </dl>
+  <details id="recipientEdit" hidden>
+    <summary>修改转发对象</summary>
+    <input id="newTarget" aria-label="新的转发对象" placeholder="好友或群聊的完整名称" maxlength="120" autocomplete="off">
+    <small>保存后同步到房主端，清空后停止转发。</small>
+    <button id="saveTarget">保存</button>
+  </details>
+  <small id="legacyTarget" hidden>旧版房间不支持同步。请在房主端设置后重新复制配对信息。</small>
   <details>
     <summary>表情雨设置</summary>
     <div class="effects">

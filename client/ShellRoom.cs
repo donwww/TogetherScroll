@@ -98,16 +98,33 @@ namespace Together
             cells.ToolTip = "上滑票为青色，下滑票为金色";
             return Box(Stack(controls,cells), Brushes.Transparent, 9);
         }
+        Border RatingBar()
+        {
+            int good = state.Int("good"), bad = state.Int("bad"), total = good + bad;
+            bool light = theme == "light";
+            Brush fill;
+            if (total == 0) {
+                fill = ColorOf(light ? "#D4D4D8" : "#626269");
+            } else {
+                var green = light ? Color.FromRgb(22,163,96) : Color.FromRgb(74,211,137);
+                var red = light ? Color.FromRgb(226,76,77) : Color.FromRgb(255,112,112);
+                // Coincident stops keep a single crisp join at the exact vote ratio.
+                double split = (double)good / total;
+                var colors = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,0) };
+                colors.GradientStops.Add(new GradientStop(green, split));
+                colors.GradientStops.Add(new GradientStop(red, split));
+                colors.Freeze();
+                fill = colors;
+            }
+            var bar = Box(null, fill, 0, 1.5);
+            bar.Height = 3;
+            bar.Margin = new Thickness(15,-2,15,page == "" ? 6 : 9);
+            bar.ToolTip = total == 0 ? "暂无评分" : "好看 " + good + " · 不好看 " + bad + " · 好评率 " + Percent();
+            return bar;
+        }
         UIElement Rating()
         {
-            int good = state.Int("good"), bad = state.Int("bad"), all = good + bad;
-            var bar = new Grid { Height = 5 };
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(good, GridUnitType.Star) });
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(all == 0 ? 1 : bad, GridUnitType.Star) });
-            bar.Children.Add(Box(null, positive));
-            var rest = Box(null, all == 0 ? tile : warn);
-            Grid.SetColumn(rest, 1);
-            bar.Children.Add(rest);
+            int all = state.Int("good") + state.Int("bad");
             var votes = Even();
             foreach (var id in new[] {"good","bad"}) {
                 bool mine = state.Str("myRating") == id;
@@ -117,7 +134,7 @@ namespace Together
                 b.IsEnabled = Connected;
                 votes.Children.Add(b);
             }
-            return Stack(Split(Label(all == 0 ? "暂无评分" : "好评率   " + Percent(), 15, ink, true), Label(all + " 人评分 · 随时可改", 12, faint)), Space(9), bar, Space(12), votes);
+            return Stack(Split(Label(all == 0 ? "暂无评分" : "好评率   " + Percent(), 15, ink, true), Label(all + " 人评分 · 随时可改", 12, faint)), Space(9), votes);
         }
         UIElement Emoji()
         {
@@ -287,8 +304,11 @@ namespace Together
             panel.Children.Add(Hint("自动模式下，过半后立即使用你的账号执行。确认模式下，先在互动面板核对并批准。"));
             panel.Children.Add(Label("转发对象",13,ink,true));
             panel.Children.Add(Space(5));
-            panel.Children.Add(Split(Input("target",target,v => target = v,60),Row(Space(7), Btn("保存", () => Set("target",target.Trim()),"",tile))));
-            panel.Children.Add(Hint("须与分享列表中的完整名称一致。修改后请重新配对扩展，核对新对象。清空可禁用转发。"));
+            panel.Children.Add(Split(Input("target",target,v => target = v,60),Row(Space(7), Btn("保存", () =>
+                hub.Send("set","key","target","value",target.Trim(),"expectedTarget",state.Str("target")),"",tile))));
+            panel.Children.Add(Hint(state.Bool("syncTarget") ?
+                "填完整名称，在这里或扩展里保存一次即可。清空后停止转发。" :
+                "旧版房间服务或扩展不支持自动同步。保存后请重新复制配对信息并绑定。"));
         }
         void Local(string key,bool b) { hub.Save(key,b?"1":"0"); Paint(true); }
         UIElement Adjust(string name, double current, double min, double max, double step, Action<double> change)

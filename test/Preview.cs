@@ -76,16 +76,34 @@ namespace Together
             VerifyLockButton(false);
             VerifyGrips();
             Shot("toolbar");
+            string toolbarView = ViewKey();
+            var scores = Map.Parse(m.Json());
+            scores["good"] = scores["bad"] = 0;
+            scores["myRating"] = "";
+            Receive(scores);
+            Shot("rating-empty");
+            scores["good"] = 1;
+            Receive(scores);
+            if (ViewKey() != toolbarView) throw new Exception("Vote should not trigger a view transition");
+            Shot("rating-good");
+            scores["good"] = 0;
+            scores["bad"] = 1;
+            Receive(scores);
+            Shot("rating-bad");
+            Receive(m);
             page = "actions";
             Shot("actions");
             VerifyCommentDraft(m);
             page = "emoji";
             Shot("emoji");
             page = "rate";
+            if (ViewKey() == toolbarView) throw new Exception("Opening rating should trigger a view transition");
             Shot("rating");
             theme = "gold";
             Shot("gold");
             theme = "dark";
+            page = "";
+            Shot("rating-dark");
             page = "settings";
             settings = "members";
             Shot("members");
@@ -180,8 +198,8 @@ namespace Together
         {
             var stack = (StackPanel)((Grid)surface.Child).Children[0];
             var bar = (Border)stack.Children[0];
-            if ((bar.Cursor == Cursors.SizeAll) != (state == null || !locked))
-                throw new Exception("Window lock did not apply to header");
+            if (bar.Cursor != null)
+                throw new Exception("Header must inherit the normal pointer");
             foreach (double x in new[] { 24, bar.ActualWidth / 2, bar.ActualWidth - 24 }) {
                 var point = bar.TranslatePoint(new Point(x,4),frame);
                 if (HitAncestor<Border>(frame,point) != bar) throw new Exception("Missing header drag area");
@@ -201,6 +219,25 @@ namespace Together
                     throw new Exception("Header buttons must remain clickable on release");
             }
         }
+        void VerifyRatingBar(Grid frame, RenderTargetBitmap bmp)
+        {
+            if (state == null) return;
+            var body = (StackPanel)((Grid)surface.Child).Children[0];
+            int index = page == "" ? body.Children.Count - 1 : 1;
+            var bar = body.Children[index] as Border;
+            if (bar == null || bar.Height != 3 || bar.ActualWidth < surface.ActualWidth - 36)
+                throw new Exception("Missing rating strip below toolbar");
+            int good = state.Int("good"), bad = state.Int("bad"), total = good + bad;
+            var pixel = new byte[4];
+            foreach (double fraction in new[] { .1, .49, .73, .77, .9 }) {
+                var p = bar.TranslatePoint(new Point(bar.ActualWidth * fraction, bar.ActualHeight / 2), frame);
+                bmp.CopyPixels(new Int32Rect((int)(2*p.X),(int)(2*p.Y),1,1),pixel,4,0);
+                int greenMinusRed = pixel[1] - pixel[2];
+                bool ok = total == 0 ? Math.Abs(greenMinusRed) < 10 :
+                    fraction * total < good ? greenMinusRed > 40 : greenMinusRed < -40;
+                if (!ok) throw new Exception("Rating color mismatch at "+fraction+" for "+good+"/"+bad);
+            }
+        }
         void Shot(string key)
         {
             Paint();
@@ -214,6 +251,7 @@ namespace Together
             var bmp = new RenderTargetBitmap(width*2,height*2,192,192, PixelFormats.Pbgra32);
             bmp.Render(c);
             VerifyHeader((Grid)c);
+            VerifyRatingBar((Grid)c,bmp);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bmp));
             string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,key+".png");

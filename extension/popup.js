@@ -13,7 +13,9 @@ function note(event) {
 function setPreview(next) {
   preview = next;
   $('target').value = next?.target || '';
-  $('share').open = !!next?.target;
+  $('share').open = false;
+  $('share').hidden = !!next?.resume && !next.target;
+  $('target').readOnly = !!next?.resume;
   $('target').oninput();
   $('address').textContent = next?.server || '';
 }
@@ -44,6 +46,10 @@ function draw(next = state) {
   $('stop').textContent = state.bound ? '解除绑定' : '清除配对，换一个房间';
   $('room').textContent = state.room || '正在配对';
   $('recipient').textContent = state.target || '未启用';
+  $('recipientEdit').hidden = !state.syncTarget;
+  $('legacyTarget').hidden = !state.online || !!state.syncTarget;
+  if (!state.syncTarget) $('recipientEdit').open = false;
+  if (!$('recipientEdit').open) $('newTarget').value = state.target || '';
   for (const key of effects) if (document.activeElement !== $(key)) $(key).value = state[key];
 }
 async function readPair(raw) {
@@ -91,7 +97,7 @@ $('paste').onclick = async () => {
 document.addEventListener('paste',event => {
   if (!event.clipboardData || !ready) return;
   const raw = event.clipboardData.getData('text/plain');
-  if (event.target === $('target') && !/^wss?:\/\//i.test(raw.trim())) return;
+  if (event.target === $('newTarget') || (event.target === $('target') && !/^wss?:\/\//i.test(raw.trim()))) return;
   event.preventDefault();
   note('手动粘贴');
   readPair(raw);
@@ -125,6 +131,15 @@ $('submit').onclick = () => {
     pair:preview.pair, target:$('target').value.trim()});
 };
 $('stop').onclick = () => run({type:'stop'});
+let editingTarget = '';
+$('recipientEdit').ontoggle = () => {
+  if ($('recipientEdit').open) editingTarget = $('newTarget').value = state.target || '';
+};
+$('saveTarget').onclick = async () => {
+  if (sending || !state.syncTarget) return;
+  await run({type:'setRecipient',expectedTarget:editingTarget,target:$('newTarget').value.trim()});
+  if (!failure) $('recipientEdit').open = false;
+};
 for (const key of effects) {
   $(key).onchange = () => ask({type:'effect',key,value:Number($(key).value)});
 }

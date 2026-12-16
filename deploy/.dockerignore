@@ -1,0 +1,10 @@
+*
+!server/
+server/*
+!server/package.json
+!server/index.js
+!server/signaling.js
+!server/node_modules/
+server/node_modules/*
+!server/node_modules/ws/
+!server/node_modules/ws/**

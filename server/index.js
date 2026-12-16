@@ -102,14 +102,22 @@ class Room {
       if (p.status === 'pending' && p.votes.size < this.need) p.status = 'voting';
     }
     socket.session = {room:this, member};
-    send(socket, {type:'welcome', room:this.code, token:member.token, id:member.id});
+    send(socket, {type:'welcome', room:this.code, token:member.token, id:member.id,
+      ...(bridge && member.syncTarget ? {target:this.target} : {})});
     this.sync();
   }
-  pair(socket) {
+  pair(socket, msg) {
     check(this.expires > Date.now() && this.host.socket && !this.bridge, '配对码已失效');
+    const syncTarget = msg.syncTarget === true;
+    if (syncTarget) {
+      // Only accept the popup's explicit selection against the copied snapshot.
+      // A stale clipboard must never overwrite a change made in the desktop.
+      check(msg.expectedTarget === this.target, '转发对象已更改，请重新复制配对信息。');
+      this.target = text(msg.target, 60, true);
+    }
     this.service.codes.delete(this.pairCode);
     this.pairCode = '';
-    this.bridge = {id:'bridge', token:token()};
+    this.bridge = {id:'bridge', token:token(), syncTarget};
     this.connect(socket, this.bridge);
   }
   leave(member) {
@@ -159,6 +167,7 @@ class Room {
     };
     for (const m of this.online) {
       send(m.socket, {...state, me:m.id, myVote:this.votes.get(m.id) || '',
+        ...(m === this.host ? {syncTarget: !this.bridge || this.bridge.syncTarget} : {}),
         myRating:ratings.get(m.id) || '',
         pairCode:m === this.host && this.expires > Date.now() ? this.pairCode : '',
         proposals:[...this.proposals.values()].map(p => ({
@@ -202,6 +211,13 @@ class Room {
     };
   }
   handleBridge(msg) {
+    if (msg.type === 'setRecipient') {
+      check(this.host.socket && this.bridge.syncTarget, '请房主重新连接后再设置转发对象。');
+      check(msg.expectedTarget === this.target, '转发对象已变化，请核对后再保存。');
+      this.configure({type:'set', key:'target', value:msg.target});
+      this.sync();
+      return;
+    }
     if (msg.type === 'video') {
       const next = text(msg.video, 512, true);
       const reason = next ? 'ready' : videoIssues.has(msg.reason) ? msg.reason : '';
@@ -252,6 +268,8 @@ class Room {
         const action = key === 'target' ? 'share' : key;
         check(actions.includes(action));
         if (key === 'target') {
+          if (msg.expectedTarget !== undefined)
+            check(msg.expectedTarget === this.target, '转发对象已变化，请重新核对。');
           const target = text(value, 60, true);
           if (this.target === target) return;
           this.target = target;
@@ -262,6 +280,8 @@ class Room {
         }
         if (this.busy?.action === action) this.stopCommand();
         if (this.proposals.get(action)?.status !== 'done') this.proposals.delete(action);
+        if (key === 'target' && this.bridge?.syncTarget)
+          send(this.bridge.socket, {type:'recipient', target:this.target});
       }
     }
   }
@@ -393,7 +413,7 @@ function createService(options = {}) {
     if (msg.type === 'pair') {
       const room = codes.get(msg.code);
       check(room, '配对码无效，请向房主索取新码');
-      return room.pair(socket);
+      return room.pair(socket,msg);
     }
     const room = rooms.get(msg.room);
     check(room, '房间不存在或已解散');

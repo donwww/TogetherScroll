@@ -208,7 +208,8 @@ async function popup(t,url='https://www.douyin.com/') {
   w.chrome={tabs:{query:async()=>[{url,id:2}]},runtime:{sendMessage:async m=>{
     calls.push(m);
     if(m.type==='preview')return {target:'群聊 1',server:'ws://127.0.0.1:8765/'};
-    if(m.type==='bind')return {...state,bound:true};
+    if(m.type==='bind')return Object.assign(state,{bound:true,online:true,syncTarget:true,target:m.target});
+    if(m.type==='setRecipient')return Object.assign(state,{target:m.target});
     return state;
   }}};
   w.navigator.clipboard={readText:async()=>{calls.push({type:'clipboard'});return 'ws://127.0.0.1:8765 1234567890 群聊 1';}};
@@ -223,7 +224,9 @@ test('DOM extension waits for a paste click and consent, prefills the visible re
   await tick();
   assert.deepEqual(calls.map(m=>m.type),['status','clipboard','preview']);
   assert.equal($('preview').hidden,false);
-  assert.equal($('share').open,true);
+  assert.equal($('share').open,false);
+  assert.equal($('share').hidden,false);
+  assert.equal($('summary').textContent,'转发给「群聊 1」');
   assert.equal($('target').value,'群聊 1');
   assert.equal($('address').textContent,'ws://127.0.0.1:8765/');
   $('submit').click();
@@ -232,6 +235,18 @@ test('DOM extension waits for a paste click and consent, prefills the visible re
   assert.equal(calls.at(-1).target,'群聊 1');
   assert.equal(calls.at(-1).consent,true);
   assert.equal($('bound').hidden,false);
+  assert.equal($('recipient').textContent,'群聊 1');
+  assert.equal($('recipientEdit').hidden,false);
+  $('recipientEdit').open=true;
+  $('recipientEdit').ontoggle();
+  $('newTarget').value=' 好友 A ';
+  $('saveTarget').click();
+  await tick();
+  assert.equal(calls.at(-1).type,'setRecipient');
+  assert.equal(calls.at(-1).expectedTarget,'群聊 1');
+  assert.equal(calls.at(-1).target,'好友 A');
+  assert.equal($('recipient').textContent,'好友 A');
+  assert.equal($('recipientEdit').open,false);
 });
 test('DOM extension skips clipboard on unrelated pages and supports Ctrl+V after denial',async t=>{
   const blocked=await popup(t,'https://www.douyin.com.example/');

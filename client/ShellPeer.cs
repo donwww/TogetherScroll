@@ -134,7 +134,7 @@ namespace Together
                         Btn("打开文件夹", () => ExtensionFolder(false),"",tile)));
                     panel.Children.Add(Divider());
                 }
-                panel.Children.Add(Hint("使用 1.4 版扩展。升级后请重新加载扩展、刷新抖音页，再粘贴并确认绑定。"));
+                panel.Children.Add(Hint("使用 1.5 版扩展。升级后请重新加载扩展、刷新抖音页，再粘贴并确认绑定。"));
                 panel.Children.Add(MainButton("复制配对信息",CopyPair));
                 panel.Children.Add(Split(Hint("配对信息只给自己的扩展使用，勿发给朋友。"),
                     Btn("换配对码",()=>hub.Send("pairCode"),"作废旧配对信息",null,faint,26)));

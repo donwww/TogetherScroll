@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "一起刷 · 抖音展示端",
   "description": "将一个抖音标签页与一起刷房间配对。响应投票、切换视频和表情雨。",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "clipboardRead"],
   "action": {

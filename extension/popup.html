@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>一起刷 · 展示端</title>
+<link rel="stylesheet" href="popup.css">
+<header>
+  <svg viewBox="0 0 36 36" width="35" aria-hidden="true">
+    <rect width="36" height="36" rx="11" fill="currentColor"/>
+    <path d="M10 15l5-5 5 5M16 21l5 5 5-5" fill="none" stroke="var(--paper)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h1>一起刷 <span>展示端</span></h1>
+  <div id="status">未连接</div>
+</header>
+<p id="message" role="status" hidden></p>
+<a id="open" class="primary" href="https://www.douyin.com/" target="_blank" rel="noopener noreferrer" hidden>打开抖音网页版 ↗</a>
+<section id="new" hidden>
+  <button id="paste" class="primary">粘贴配对信息</button>
+  <small>仅点击时读取剪贴板。也可直接按 Ctrl + V，配对信息仅供房主使用。</small>
+</section>
+<section id="preview" hidden>
+  <div class="address"><strong>核对服务器</strong><button id="reset">重新粘贴</button></div>
+  <bdi id="address" dir="ltr"></bdi>
+  <details id="share">
+    <summary id="summary">设置转发对象（可选）</summary>
+    <input id="target" aria-label="转发对象" placeholder="与房间设置相同的好友或群聊全名" maxlength="120" autocomplete="off">
+    <small>请避开同名对象。清空此栏可禁止转发。</small>
+  </details>
+  <small>只绑定可信服务器。绑定后，房间可切换此页视频、同步视频标识，按房间权限用我的抖音账号点赞、收藏、评论和转发。</small>
+  <button id="submit" class="primary">同意并绑定当前页</button>
+</section>
+<section id="bound" hidden>
+  <dl>
+    <dt>房间</dt><dd id="room"></dd>
+    <dt>转发对象</dt><dd id="recipient"></dd>
+  </dl>
+  <details>
+    <summary>表情雨设置</summary>
+    <div class="effects">
+      <label>密度
+        <select id="density">
+          <option value="0">关闭</option>
+          <option value="1">轻量</option>
+          <option value="3" selected>标准</option>
+          <option value="6">热闹</option>
+        </select>
+      </label>
+      <label>大小
+        <select id="size">
+          <option value="0.65">小</option>
+          <option value="1" selected>中</option>
+          <option value="1.5">大</option>
+        </select>
+      </label>
+      <label>速度
+        <select id="speed">
+          <option value="0.65">慢</option>
+          <option value="1" selected>标准</option>
+          <option value="1.6">快</option>
+        </select>
+      </label>
+    </div>
+  </details>
+  <small>保持该标签页可见。重载或离开页面需重新授权。</small>
+</section>
+<button id="stop" hidden>解除绑定</button>
+<details id="diagnostics" hidden>
+  <summary>本次配对日志</summary>
+  <pre id="events"></pre>
+</details>
+<script src="popup.js"></script>
+</html>

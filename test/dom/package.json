@@ -1,0 +1,11 @@
+{
+  "name": "display-dom-tests",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test adapter.test.cjs"
+  },
+  "dependencies": {
+    "jsdom": "^29.1.1"
+  }
+}

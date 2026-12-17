@@ -49,7 +49,7 @@ namespace Together
         public bool IsPeer {get;private set;}
         public event Action<string,string> PeerInfo = delegate {};
         public string PeerCode {get;private set;}
-        public void CreatePeer(string name,string target,string signal="") { StartPeer(name,target,null,signal); }
+        public void CreatePeer(string name,string target,string signal="",int switchVotes=0) { StartPeer(name,target,null,signal,switchVotes); }
         public void JoinPeer(string invite,string name,string signal="") { StartPeer(name,"",invite.Trim(),signal); }
         public void Offer() { Publish(true); }
         public event Action<Map> State = delegate {};
@@ -98,8 +98,8 @@ namespace Together
                 File.WriteAllText(Path.Combine(folder,"settings.json"),preferences.Json(),Encoding.UTF8);
             } catch (IOException) {} catch(UnauthorizedAccessException) {}
         }
-        public void Create(string url,string name,string target) {
-            Connect(url,new Map("type","create","name",name.Trim(),"target",target.Trim()));
+        public void Create(string url,string name,string target,int switchVotes=0) {
+            Connect(url,new Map("type","create","name",name.Trim(),"target",target.Trim(),"switchVotes",switchVotes));
         }
         public void Join(string url,string room,string name) {
             var parts=Regex.Split(room.Trim(),@"\s+");

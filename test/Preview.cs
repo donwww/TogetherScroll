@@ -33,6 +33,8 @@ namespace Together
             Shot("server-join");
             SelectMode("peer",false);
             Shot("peer-create");
+            newRoomSwitchVotes = 20;
+            Shot("peer-fixed");
             SelectMode("peer",true);
             Shot("peer-join");
             editSignal = true;
@@ -50,11 +52,12 @@ namespace Together
                 {'id':'b','name':'小红','direct':false,'online':true},
                 {'id':'c','name':'小李','direct':true,'online':true},
                 {'id':'d','name':'小陈','direct':false,'online':true}],
-                'good':3,'bad':1,'need':3,'up':1,'down':2,'myVote':'down','myRating':'good',
+                'good':3,'bad':1,'need':3,'switchVotes':0,'up':1,'down':2,'myVote':'down','myRating':'good',
                 'direct':true,'defaultDirect':true,'paired':false,'pairCode':'1234567890','commentRevision':'empty',
                 'modes':{'like':'auto','favorite':'auto','share':'auto','comment':'auto'},
                 'proposals':[{'action':'like','status':'voting','count':2,'mine':true}]}".Replace('\'','"'));
             Receive(m);
+            if (newRoomSwitchVotes != 0) throw new Exception("New room must default to majority");
             Shot("pair");
             var peer = typeof(Hub).GetProperty("IsPeer");
             peer.SetValue(hub,true,null);
@@ -107,6 +110,12 @@ namespace Together
             page = "settings";
             settings = "members";
             Shot("members");
+            m["switchVotes"] = 2;
+            m["down"] = 0;
+            m["up"] = 0;
+            m["myVote"] = "";
+            Receive(m);
+            Shot("members-fixed");
             settings = "style";
             Shot("style");
             m["me"] = "b";

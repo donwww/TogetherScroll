@@ -43,7 +43,8 @@ namespace Together
         void Navigate(string dir, bool direct)
         {
             if (!Ready || (direct && !Direct)) return;
-            hub.Send(direct ? "direct" : "vote", "round", state.Int("round"), "direction", dir);
+            if (direct) hub.Send("direct", "round", state.Int("round"), "direction", dir);
+            else hub.Send("vote", "round", state.Int("round"), "direction", dir, "switchVotes", state.Int("switchVotes"));
         }
         void Set(string key, object value) { hub.Send("set","key",key,"value",value); }
         Button Direction(string dir, bool direct)
@@ -55,7 +56,8 @@ namespace Together
             content.Children.Add(Icon(dir, color, 17));
             if (!direct) {
                 content.Children.Add(Space(4));
-                content.Children.Add(Label(state.Int(dir) + "/" + state.Int("need"), 12, color, true));
+                int need = state.Int("switchVotes") > 0 ? state.Int("switchVotes") : state.Int("need");
+                content.Children.Add(Label(state.Int(dir) + "/" + need, 12, color, true));
             }
             string tip = (direct ? "直接切换" : mine ? "撤销投票" : "投票") + " · " + (dir == "up" ? "上一条" : "下一条");
             var b = Btn(content, () => Navigate(dir, direct), tip, direct ? null : mine ? selected : tile);
@@ -138,8 +140,8 @@ namespace Together
         }
         UIElement Emoji()
         {
-            var p = new UniformGrid { Columns = 8 };
-            foreach (var face in "😂 😍 🤣 🤡 😭 🤔 😎 🥺 🔥 👏 💯 👍 👎 ❤️ 🙏 💀 😱 😅 😳 😴 🎉 👀 🤯 🥳".Split(' ')) {
+            var p = new UniformGrid { Columns = 9 };
+            foreach (var face in "😂 😍 🤣 🤡 😭 🤔 😎 🥺 🐷 🔥 👏 💯 👍 👎 ❤️ 🙏 💀 😱 😅 😳 😴 🎉 👀 🤯 🥳".Split(' ')) {
                 var t = Label(face, 23);
                 t.FontFamily = new FontFamily("Segoe UI Emoji");
                 var b = Btn(t, () => hub.Send("emoji","round",state.Int("round"),"emoji",face), face, null, ink, 39);
@@ -262,8 +264,38 @@ namespace Together
                 hub.Url.StartsWith("ws://", StringComparison.Ordinal) ? "本机测试 · 异地使用请在开房时选择直连或公网服务器。" : hub.Url));
             return panel;
         }
+        UIElement SwitchVotePicker(int value, Action<int> change)
+        {
+            bool auto = value == 0;
+            var modes = Box(Row(
+                Tab("在线过半", auto, () => { if (!auto) change(0); }),
+                Tab("固定票数", !auto, () => { if (auto) change(2); })), tile, 3);
+            var controls = Row(modes);
+            if (!auto) {
+                var minus = Btn("−", () => change(value - 1), "减少切换票数", tile, ink, 30);
+                var plus = Btn("＋", () => change(value + 1), "增加切换票数", tile, ink, 30);
+                minus.IsEnabled = value > 1;
+                plus.IsEnabled = value < 20;
+                var count = Label(value + " 票", 13, ink, true);
+                count.Width = 49;
+                count.TextAlignment = TextAlignment.Center;
+                controls.Children.Add(Row(Space(6), minus, count, plus));
+            }
+            return Split(Label("切换票数",13,ink,true), controls);
+        }
         void Members(StackPanel panel)
         {
+            int value = state.Int("switchVotes");
+            if (Host && state.ContainsKey("switchVotes")) {
+                panel.Children.Add(SwitchVotePicker(value, v => Set("switchVotes", v)));
+                panel.Children.Add(Hint("上一条和下一条共用此门槛。修改后清空切换票，互动仍需过半。"));
+            } else {
+                panel.Children.Add(Label("切换票数   " + (value > 0 ? "固定 " + value + " 票" : "在线过半"),13,ink,true));
+                if (Host) panel.Children.Add(Hint("升级房间服务后可设置固定票数。"));
+            }
+            if (value > Online)
+                panel.Children.Add(Hint("当前在线 " + Online + " 人，未满 " + value + " 人，暂时无法投票切换。"));
+            panel.Children.Add(Divider());
             if (Host) {
                 panel.Children.Add(Toggle("允许直接切换 · 总开关", state.Bool("direct"), b => Set("direct", b)));
                 panel.Children.Add(Toggle("新成员默认允许直切", state.Bool("defaultDirect"), b => Set("defaultDirect", b)));

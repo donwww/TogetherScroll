@@ -85,7 +85,7 @@ namespace Together
                 stream.Flush();
             } catch(Exception) { PeerFailed("P2P 进程已退出，请重新创建房间。"); }
         }
-        async Task ReadPeer(Process child,string name,string target,string invite) {
+        async Task ReadPeer(Process child,string name,string target,string invite,int switchVotes) {
             try {
                 var output=child.StandardOutput;
                 while(child==rtc) {
@@ -109,7 +109,7 @@ namespace Together
                         case "ready":
                             rtcLocal=Normalize(msg.Str("url"));
                             if(rtcLocal==null || !rtcLocal.StartsWith("ws://127.0.0.1:",StringComparison.Ordinal)) throw new IOException();
-                            if(!guestPeer) Create(rtcLocal,name,target);
+                            if(!guestPeer) Create(rtcLocal,name,target,switchVotes);
                             else {
                                 Status(signaling==""?"正在局域网查找房间…":signaling=="peerjs"?"正在通过 PeerJS 查找房主…":"正在查找直连房间…");
                                 PeerSend(new Map("type","join","code",invite,"signal",signaling));
@@ -145,7 +145,7 @@ namespace Together
             } catch(Exception ex) { if(child==rtc) Log("P2P 进程读取异常 " + ex.GetType().Name); }
             if(child==rtc) PeerFailed("直连服务已退出，请检查是否解压了完整软件包。");
         }
-        void StartPeer(string name,string target,string invite,string signal) {
+        void StartPeer(string name,string target,string invite,string signal,int switchVotes=0) {
             if(session!=null || rtc!=null) return;
             guestPeer=invite!=null;
             if(guestPeer && !System.Text.RegularExpressions.Regex.IsMatch(invite,"^[0-9]{8}$")) {
@@ -176,11 +176,11 @@ namespace Together
                 rtc=Process.Start(info);
                 IsPeer=true;
                 Status("正在启动 P2P 服务…");
-                RunPeer(rtc,name,target,invite);
+                RunPeer(rtc,name,target,invite,switchVotes);
             } catch(Exception ex) { PeerFailed("无法启动直连 · "+ex.Message); }
         }
-        async void RunPeer(Process child,string name,string target,string invite) {
-            await ReadPeer(child,name,target,invite);
+        async void RunPeer(Process child,string name,string target,string invite,int switchVotes) {
+            await ReadPeer(child,name,target,invite,switchVotes);
         }
     }
 }

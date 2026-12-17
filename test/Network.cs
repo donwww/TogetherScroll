@@ -53,8 +53,8 @@ internal class Network
                 guest.hub.PeerInfo+=(kind,txt)=>{
                     Console.WriteLine("Guest "+kind);
                 };
-                host.hub.CreatePeer("展示电脑","好友甲",signal);
-            } else host.hub.Create(url,"展示电脑","好友甲");
+                host.hub.CreatePeer("展示电脑","好友甲",signal,3);
+            } else host.hub.Create(url,"展示电脑","好友甲",3);
             await Until(()=>host.state.Str("pairCode").Length==10,"room creation and host pairing code");
             url=host.hub.Url;
             string invite=url+" "+host.state.Str("room");
@@ -72,6 +72,9 @@ internal class Network
                 guest.hub.JoinPeer(shortCode,"朋友A",signal);
             } else guest.hub.Join("",invite,"朋友A");
             await Until(()=>guest.state.Int("need")==2,"guest joins with code, no manual reply");
+            await Until(()=>guest.state.Int("switchVotes")==3,"guest sees host's fixed switch vote threshold");
+            host.hub.Send("set","key","switchVotes","value",0);
+            await Until(()=>guest.state.Int("switchVotes")==0,"host restores majority for this room");
             if(peer && Environment.GetEnvironmentVariable("YQS_TEST_NO_UDP")=="1") {
                 await Until(()=>host.hub.PeerNetwork.Contains("中继 1 人") && guest.hub.PeerNetwork.Contains("加密中继"),"relay fallback");
                 await Until(()=>guest.hub.PeerNetwork.Contains("平均往返"),"measured round trip");

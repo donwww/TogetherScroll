@@ -18,6 +18,7 @@ namespace Together
     {
         readonly Hub hub;
         Map state;
+        int newRoomSwitchVotes;
         string page = "", settings = "members", server, name, invite = "", target = "", draft = "", status = "", notice = "";
         bool joining, connecting, offline, pinned, locked, shortcuts, editingComment;
         string editRevision = "";
@@ -110,6 +111,9 @@ namespace Together
                 page = Host && !state.Bool("paired") ? "settings" : "";
                 settings = Host ? "pair" : "members";
                 notice = "";
+                if (Host && newRoomSwitchVotes > 0 && !state.ContainsKey("switchVotes"))
+                    Toast("旧版房间服务仅支持在线过半，请升级房间服务。");
+                newRoomSwitchVotes = 0;
                 Left = Read("left", Left);
                 Top = Read("top", Top);
             }
@@ -411,6 +415,11 @@ namespace Together
                 }
                 body.Children.Add(Stack(Label(mode=="peer"?"昵称（选填，留空自动生成）":"你的昵称",13,ink,true), Space(6), Input("name", name, v => name = v, 20), Space(14)));
                 if (!joining) {
+                    body.Children.Add(SwitchVotePicker(newRoomSwitchVotes, v => {
+                        newRoomSwitchVotes = v;
+                        Paint(true);
+                    }));
+                    body.Children.Add(Space(12));
                     body.Children.Add(Stack(Label("转发给谁（选填）",13,ink,true), Space(6), Input("target",target,v => target = v,60),
                         Hint("填好友或群聊全名，也可以只在扩展里填。两处都留空时不转发。")));
                 } else if(mode!="peer") {
@@ -474,10 +483,10 @@ namespace Together
             Paint();
             if (mode == "peer") {
                 if (joining) hub.JoinPeer(room, name, PeerEndpoint);
-                else hub.CreatePeer(name, target.Trim(), PeerEndpoint);
+                else hub.CreatePeer(name, target.Trim(), PeerEndpoint, newRoomSwitchVotes);
             }
             else if (joining) hub.Join(url, room, name);
-            else hub.Create(url, name, target.Trim());
+            else hub.Create(url, name, target.Trim(), newRoomSwitchVotes);
         }
     }
 }

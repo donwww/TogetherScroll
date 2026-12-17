@@ -14,11 +14,11 @@
 
 ## 首次安装
 
-可从 [v1.7.0 发布页](https://github.com/donwww/TogetherScroll/releases/tag/v1.7.0) 下载 RoomServer.zip 和 SHA256SUMS.txt，也可以在主机上运行下列命令。请使用空目录。发布包带有服务代码和运行依赖，直接下载源码时 deploy 子目录并不包含这些文件。
+可从 [v1.8.0 发布页](https://github.com/donwww/TogetherScroll/releases/tag/v1.8.0) 下载 RoomServer.zip 和 SHA256SUMS.txt，也可以在主机上运行下列命令。请使用空目录。发布包带有服务代码和运行依赖，直接下载源码时 deploy 子目录并不包含这些文件。
 
 ```sh
 mkdir together-room && cd together-room
-release=https://github.com/donwww/TogetherScroll/releases/download/v1.7.0
+release=https://github.com/donwww/TogetherScroll/releases/download/v1.8.0
 curl -fLO "$release/RoomServer.zip" &&
 curl -fLO "$release/SHA256SUMS.txt" &&
 grep '  RoomServer\.zip$' SHA256SUMS.txt | sha256sum -c - &&
@@ -51,7 +51,7 @@ curl -fsS https://room.example.com/health
 
 ## 升级和维护
 
-使用公网房间的转发对象同步功能时，升级到 1.7.0 版 RoomServer 和 1.5.0 版扩展。等现有房间结束，备份原目录和 `.env`，核对新版发布包的校验值，在原部署目录解压新版并保留 Compose 项目名。运行 `docker compose up -d --build`，再次检查健康状态。无需重新创建 `.env`。在其中另起一行写入 `YQS_RELAY=off` 并重新运行上述命令可禁用中继。
+公网房间的固定切换票数需要 RoomServer 1.8.0，转发对象同步需要 RoomServer 1.7.0 或更高版本和 1.5.0 版扩展。等现有房间结束，备份原目录和 `.env`，核对新版发布包的校验值，在原部署目录解压新版并保留 Compose 项目名。运行 `docker compose up -d --build`，再次检查健康状态。无需重新创建 `.env`。在其中另起一行写入 `YQS_RELAY=off` 并重新运行上述命令可禁用中继。
 
 - Caddy 负责 HTTPS 和 WebSocket 转发。不要把 8765 端口直接暴露到公网。
 - 保持单个服务实例。「公网服务器」模式重启后要重新开房和配对。P2P 模式已直连的成员可继续使用，中继成员需重新加入，服务恢复后房主程序会尝试使用原码重新登记。

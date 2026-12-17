@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Diagnostics;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("一起刷 · 安装")]
-[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
 internal static class Setup {
     static readonly string[] Bundled = {"extension","rtc","server","使用说明.txt","一起刷.exe"};
     static void MoveItem(string src,string dst) {

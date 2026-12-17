@@ -63,6 +63,80 @@ async function setup(t, options) {
   return {host,hello,connect,join,bind,url,room,pairCode};
 }
 
+test('switch votes are local to a room, bounded, and only configurable by its host', async t => {
+  const {connect,host,join} = await setup(t);
+  const guest = await join('guest');
+  assert.equal((await host.state(s=>s.members.length===2)).switchVotes,0);
+  const pick = value => ({type:'set',key:'switchVotes',value});
+  await guest.error(pick(1));
+  for (const value of [-1,21,1.2,'3',true,null]) await host.error(pick(value));
+  await (await connect({type:'create',name:'bad',switchVotes:21})).error(null,true);
+  host.send(pick(20));
+  await guest.state(s=>s.switchVotes===20);
+  const other = await connect({type:'create',name:'second',switchVotes:2});
+  assert.equal((await other.state()).switchVotes,2);
+  const fresh = await connect({type:'create',name:'third'});
+  assert.equal((await fresh.state()).switchVotes,0);
+  host.send(pick(0));
+  await guest.state(s=>s.switchVotes===0);
+});
+
+test('fixed navigation thresholds do not weaken action votes or carry old votes across edits', async t => {
+  const {host,join,bind} = await setup(t);
+  const a=await join('a'), b=await join('b'), c=await join('c');
+  const {bridge,round}=await bind();
+  const pick = value => host.send({type:'set',key:'switchVotes',value});
+  const down={type:'vote',round,direction:'down'};
+  const like={type:'action',round,action:'like',text:''};
+  a.send(down);
+  b.send({...down,direction:'up'});
+  c.send({type:'rate',round,rating:'good'});
+  host.send(like);
+  await host.state(s=>s.down===1 && s.up===1 && s.good===1 && s.proposals.length===1);
+  pick(1);
+  const next=await a.state(s=>s.switchVotes===1);
+  assert.equal(next.down+next.up,0);
+  assert.equal(next.myVote,'');
+  assert.equal(next.busy,false);
+  assert.equal(next.good,1);
+  assert.equal(next.need,3);
+  await a.error({...down,switchVotes:0});
+  a.send(like);
+  await host.state(s=>s.proposals[0]?.count===2 && !s.busy);
+  pick(2);
+  await a.state(s=>s.switchVotes===2);
+  a.send({...down,switchVotes:2});
+  await host.state(s=>s.down===1 && !s.busy);
+  b.send(down);
+  assert.equal((await bridge.wait('execute')).action,'down');
+  bridge.send({type:'video',video:'v2'});
+  await host.state(s=>s.video==='v2' && s.switchVotes===2);
+  pick(1);
+  const state=await c.state(s=>s.switchVotes===1 && s.video==='v2');
+  c.send({type:'vote',direction:'up',round:state.round});
+  assert.equal((await bridge.wait('execute')).action,'up');
+});
+
+test('fixed votes stay fixed above online count and when someone leaves',async t=>{
+  const {host,join,bind}=await setup(t);
+  const guest=await join('guest');
+  const {round}=await bind();
+  host.send({type:'set',key:'switchVotes',value:3});
+  await guest.state(s=>s.switchVotes===3);
+  const vote={type:'vote',round,direction:'up'};
+  host.send(vote);
+  guest.send(vote);
+  await host.state(s=>s.up===2 && !s.busy);
+  guest.send({type:'leave'});
+  const remaining=await host.state(s=>s.need===1 && s.up===1);
+  assert.equal(remaining.switchVotes,3);
+  assert.equal(remaining.busy,false);
+  host.send({type:'set',key:'switchVotes',value:0});
+  await host.state(s=>!s.switchVotes && !s.busy && !s.up);
+  host.send(vote);
+  await host.state(s=>s.busy);
+});
+
 test('recipient sync rejects stale pairing, guest changes and stale saves, cancels previous votes', async t => {
   const {host,connect,pairCode,join,room}=await setup(t);
   const guest=await join('guest');

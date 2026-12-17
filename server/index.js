@@ -13,10 +13,15 @@ const token = () => randomBytes(32).toString('base64url');
 const id = () => randomBytes(12).toString('hex');
 const digits = n => randomInt(10 ** (n - 1), 10 ** n).toString();
 const count = (iterable, value) => [...iterable].filter(x => x === value).length;
+const maxMembers = 20;
 
 class UserError extends Error {}
 function check(condition, message = '请求格式不正确') {
   if (!condition) throw new UserError(message);
+}
+function checkSwitchVotes(value) {
+  check(Number.isInteger(value) && value >= 0 && value <= maxMembers,
+    '切换票数须为 1 至 20 的整数，或选用在线过半');
 }
 function text(input, max, allowEmpty = false) {
   check(typeof input === 'string' && !/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(input), '含无效字符');
@@ -38,7 +43,9 @@ function fail(socket, message, fatal = false) {
 // Session credentials only travel in private welcome messages. The room's
 // public state is built from an allowlist and never includes a session token.
 class Room {
-  constructor(service, code, target) {
+  constructor(service, code, target, switchVotes = 0) {
+    checkSwitchVotes(switchVotes);
+    this.switchVotes = switchVotes;
     this.service = service;
     this.code = code;
     this.members = new Map();
@@ -83,7 +90,7 @@ class Room {
   connect(socket, member, name = member.name) {
     const bridge = member === this.bridge;
     if (!bridge && !member.socket) {
-      check(this.online.length + (!this.host.socket && member !== this.host ? 1 : 0) < 20, '房间已满');
+      check(this.online.length + (!this.host.socket && member !== this.host ? 1 : 0) < maxMembers, '房间已满');
       member.name = name;
       // Bound the number of resumable identities without ever evicting the host.
       if (!this.members.has(member.id) && this.members.size >= 200) {
@@ -163,7 +170,8 @@ class Room {
       videoReason:this.bridge?.socket ? this.videoReason : '',
       round:this.round, commentRevision:this.commentRevision, busy:!!this.busy, members, modes:this.modes,
       up:count(this.votes.values(),'up'), down:count(this.votes.values(),'down'),
-      need:this.need, good:count(ratings.values(),'good'), bad:count(ratings.values(),'bad')
+      need:this.need, switchVotes:this.switchVotes,
+      good:count(ratings.values(),'good'), bad:count(ratings.values(),'bad')
     };
     for (const m of this.online) {
       send(m.socket, {...state, me:m.id, myVote:this.votes.get(m.id) || '',
@@ -260,7 +268,13 @@ class Room {
       }
     } else {
       const {key, value} = msg;
-      if (['direct','defaultDirect','paused','locked'].includes(key)) {
+      if (key === 'switchVotes') {
+        checkSwitchVotes(value);
+        if (value === this.switchVotes) return;
+        this.switchVotes = value;
+        // Don't apply a new threshold to votes cast under the old one.
+        this.votes.clear();
+      } else if (['direct','defaultDirect','paused','locked'].includes(key)) {
         check(typeof value === 'boolean');
         if (key === 'paused' && value !== this.paused) this.reset(this.video);
         this[key] = value;
@@ -381,10 +395,14 @@ class Room {
         if (msg.type === 'direct') {
           check(this.direct && member.direct, '房主已关闭你的直切权限');
           this.execute(d);
-        } else if (this.votes.get(member.id) === d) this.votes.delete(member.id);
-        else {
-          this.votes.set(member.id, d);
-          if (count(this.votes.values(), d) >= this.need) this.execute(d);
+        } else {
+          if (msg.switchVotes !== undefined)
+            check(msg.switchVotes === this.switchVotes, '切换票数已变更，请重新投票');
+          if (this.votes.get(member.id) === d) this.votes.delete(member.id);
+          else {
+            this.votes.set(member.id, d);
+            if (count(this.votes.values(), d) >= (this.switchVotes || this.need)) this.execute(d);
+          }
         }
       } else if (msg.type === 'action' || msg.type === 'decide') {
         this.propose(member, msg);
@@ -406,7 +424,7 @@ function createService(options = {}) {
       const target = text(msg.target ?? '', 60, true);
       let code;
       do { code = digits(8); } while (rooms.has(code));
-      const room = new Room(service, code, target);
+      const room = new Room(service, code, target, msg.switchVotes);
       rooms.set(code, room);
       return room.add(socket, name);
     }
@@ -517,7 +535,7 @@ function createService(options = {}) {
   }
   return {server, close, canJoin:code => {
     const room = rooms.get(code);
-    return !!room && !!room.host.socket && !room.locked && room.online.length < 20;
+    return !!room && !!room.host.socket && !room.locked && room.online.length < maxMembers;
   }};
 }
 

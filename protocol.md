@@ -4,7 +4,7 @@ Desktop 1.2 adds a reserved signal value, peerjs. This uses the public PeerServe
 
 JSON text over ws://127.0.0.1:8765 or wss://domain (root by default). One connection per member or bridge. Client sends one initial message:
 
-- {type:"create",name,target} (target string, default "")
+- {type:"create",name,target,switchVotes} (target string, default "". Optional switchVotes defaults to 0.)
 - {type:"join",room,name}
 - {type:"resume",room,token}
 - extension only {type:"pair",code} (host copies combined server URL + space + code)
@@ -14,7 +14,7 @@ Server replies {type:"welcome",room,token,id} then full {type:"state",room,me,ho
 
 Server errors {type:"error",message,fatal} fatal true for handshake failure, notifications {type:"notice",message}. Client may send {type:"ping"} receives {type:"pong"}. Client sends:
 
-- {type:"vote",round,direction:"up"|"down"} toggle, up=previous, down=next. {type:"direct",round,direction}
+- {type:"vote",round,direction:"up"|"down",switchVotes} toggle, up=previous, down=next. Optional switchVotes echoes the room setting to reject votes sent under a different rule. {type:"direct",round,direction}
 - {type:"rate",round,rating:"good"|"bad"} set/change
 - {type:"emoji",round,emoji} unicode
 - {type:"action",round,action:"like"|"favorite"|"share",text} toggle vote, exact target required on share
@@ -23,6 +23,8 @@ Server errors {type:"error",message,fatal} fatal true for handshake failure, not
 - {type:"set",key,value} host keys paused/locked/direct/defaultDirect boolean, target string, like/favorite/share/comment mode string.
 - {type:"member",id,direct:boolean}, {type:"kick",id}, {type:"pairCode"} host
 - {type:"leave"} intentional exit (host closes room). Connection loss permits resume.
+
+State includes switchVotes, an integer from 0 to 20. Zero uses need (strict online majority including the host). A positive value sets a fixed threshold for each direction even when fewer people are online. Only the host can change it via {type:"set",key:"switchVotes",value}. Changes clear both direction tallies without triggering a switch or resetting ratings and action proposals. Action proposals always require need. Older servers omit switchVotes and support majority only.
 
 Extension receives {type:"welcome",room,token,id:"bridge"} then sends {type:"video",video} on welcome and when changed, "" when unavailable. Server to extension {type:"emoji",emoji,video} or {type:"execute",id,video,action,text} action one of up/down/like/favorite/share/comment. text is exact comment or target. Extension replies {type:"result",id,ok:boolean,message} and sends video updates independently. On successful navigation server waits for actual changed video before allowing another switch (timeout with notice). Bridge does NOT receive room state or member info. Error/notice/ping/pong same as client.
 
